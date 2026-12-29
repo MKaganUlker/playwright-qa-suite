@@ -5,6 +5,7 @@ memory and is reset through /api/reset before each test.
 """
 
 import secrets
+import threading
 
 from fastapi import Cookie, FastAPI, Form, HTTPException, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -16,6 +17,7 @@ USERS = {"demo": "demo-pass"}
 _sessions: dict[str, str] = {}
 _todos: dict[int, dict] = {}
 _next_id = 1
+_lock = threading.Lock()  # FastAPI runs these handlers in a thread pool
 
 PAGE = """<!doctype html>
 <html><head><meta charset="utf-8"><title>{title}</title></head>
@@ -42,9 +44,12 @@ TODO_BODY = """
 <p data-testid="counter"></p>
 <a href="/logout" data-testid="logout">Sign out</a>
 <script>
+let latest = 0;
 async function load() {
+  const mine = ++latest;
   const r = await fetch('/api/todos');
   const items = await r.json();
+  if (mine !== latest) return;  // a newer refresh is on its way, do not draw old data
   const ul = document.querySelector('[data-testid=todo-list]');
   ul.innerHTML = '';
   for (const t of items) {
@@ -72,11 +77,16 @@ document.getElementById('add').onsubmit = async (e) => {
   e.preventDefault();
   const input = document.getElementById('title');
   const err = document.querySelector('[data-testid=todo-error]');
+  const title = input.value;
+  input.value = '';  // clear now, not after the response: the user may already type the next one
   const r = await fetch('/api/todos', {method: 'POST', headers: {'content-type': 'application/json'},
-    body: JSON.stringify({title: input.value})});
-  if (!r.ok) { err.textContent = 'Title must be 1-80 characters'; return; }
+    body: JSON.stringify({title})});
+  if (!r.ok) {
+    err.textContent = 'Title must be 1-80 characters';
+    if (!input.value) input.value = title;
+    return;
+  }
   err.textContent = '';
-  input.value = '';
   load();
 };
 load();
@@ -132,11 +142,13 @@ def list_todos() -> list[dict]:
 @app.post("/api/todos", status_code=201)
 def add_todo(data: TodoIn) -> dict:
     global _next_id
-    todo = {"id": _next_id, "title": data.title.strip(), "done": False}
-    if not todo["title"]:
+    title = data.title.strip()
+    if not title:
         raise HTTPException(status_code=422, detail="empty title")
-    _todos[_next_id] = todo
-    _next_id += 1
+    with _lock:
+        todo = {"id": _next_id, "title": title, "done": False}
+        _todos[_next_id] = todo
+        _next_id += 1
     return todo
 
 

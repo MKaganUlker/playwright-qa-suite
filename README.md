@@ -1,5 +1,7 @@
 # playwright-qa-suite
 
+[![e2e](https://github.com/MKaganUlker/playwright-qa-suite/actions/workflows/ci.yml/badge.svg)](https://github.com/MKaganUlker/playwright-qa-suite/actions/workflows/ci.yml)
+
 End-to-end and API test automation with **Playwright** and **pytest**, against a small
 to-do web app that ships in this repository so the suite runs anywhere.
 
@@ -8,7 +10,7 @@ to-do web app that ships in this repository so the suite runs anywhere.
 | Layer | File | Examples |
 |---|---|---|
 | UI, login | `tests/test_login.py` | valid login, parametrized invalid logins, protected page redirect, logout |
-| UI, to-do flow | `tests/test_todos.py` | add/complete/delete, counter, reload persistence, blank-title validation, HTML injection rendered as text |
+| UI, to-do flow | `tests/test_todos.py` | add/complete/delete, counter, reload persistence, blank-title validation, HTML injection rendered as text, typing during a slow save |
 | API | `tests/test_api.py` | CRUD through Playwright's request context, validation (422), unknown ids (404) |
 
 ## Design
@@ -28,13 +30,21 @@ pip install -r requirements.txt
 playwright install chromium
 pytest -q                 # headless
 pytest -q --headed        # watch it
+pytest -q --browser firefox --browser webkit   # after: playwright install firefox webkit
 ```
 
-CI runs the suite on every push (GitHub Actions, free).
+CI runs the suite on every push in Chromium, Firefox and WebKit (GitHub Actions, free).
+
+## A bug this suite found
+
+The first CI run failed although the suite passed locally: on a slower machine a to-do went
+missing. The app cleared the input when the server answered, wiping whatever the user had typed
+in the meantime. The app was fixed, and `test_text_typed_while_saving_is_kept` holds the
+response back to reproduce the timing on every run.
 
 ## Not covered yet
 
-Mobile (Appium) and cross-browser runs (Firefox/WebKit) are not part of this suite.
+Native mobile apps (Appium) are not part of this suite.
 
 ## How it was built
 

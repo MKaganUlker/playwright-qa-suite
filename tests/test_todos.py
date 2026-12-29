@@ -17,6 +17,21 @@ def test_add_items_keeps_order_and_count(todos: TodoPage):
     expect(todos.counter).to_have_text("3 open")
 
 
+def test_text_typed_while_saving_is_kept(todos: TodoPage, page: Page):
+    """Regression: the input used to be cleared when the response arrived, losing the next title."""
+    held = []
+    page.route(
+        "**/api/todos", lambda route: held.append(route) if route.request.method == "POST" else route.continue_()
+    )
+    todos.new_todo.fill("first")
+    with page.expect_request(lambda r: r.method == "POST"):
+        page.get_by_test_id("add").click()
+    todos.new_todo.fill("second")
+    held[0].continue_()
+    todos.expect_titles("first")
+    expect(todos.new_todo).to_have_value("second")
+
+
 def test_complete_item_updates_counter(todos: TodoPage):
     todos.add("a")
     todos.add("b")

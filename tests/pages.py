@@ -31,8 +31,10 @@ class TodoPage:
         self.logout = page.get_by_test_id("logout")
 
     def add(self, title: str) -> None:
+        """Submits a title and waits for the server's answer, so the next step starts from a known state."""
         self.new_todo.fill(title)
-        self.page.get_by_test_id("add").click()
+        with self.page.expect_response(lambda r: r.url.endswith("/api/todos") and r.request.method == "POST"):
+            self.page.get_by_test_id("add").click()
 
     def item(self, title: str) -> Locator:
         return self.items.filter(has_text=title)
