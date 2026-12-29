@@ -5,6 +5,10 @@
 End-to-end and API test automation with **Playwright** and **pytest**, against a small
 to-do web app that ships in this repository so the suite runs anywhere.
 
+<img src="docs/demo.gif" width="560" alt="The demo app driven by the suite's page objects: a failed login, a login, adding, completing and deleting to-dos, and a rejected blank title">
+
+*The app under test, driven by the same page objects the tests use.*
+
 ## What it covers
 
 | Layer | File | Examples |

@@ -24,7 +24,16 @@ _next_id = 1
 _lock = threading.Lock()  # FastAPI runs these handlers in a thread pool
 
 PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>{title}</title></head>
+<html><head><meta charset="utf-8"><title>{title}</title><style>
+body {{ font: 16px/1.5 system-ui, sans-serif; max-width: 460px; margin: 40px auto; padding: 0 16px; color: #1f2328; }}
+form {{ display: flex; flex-wrap: wrap; gap: 8px; }} label {{ width: 100%; }}
+input:not([type=checkbox]) {{ font: inherit; padding: 8px; border: 1px solid #8c959f; border-radius: 6px; flex: 1; }}
+label input {{ display: block; width: 100%; box-sizing: border-box; }}
+button {{ font: inherit; padding: 8px 14px; border: 0; border-radius: 6px; background: #0969da; color: #fff; }}
+ul {{ list-style: none; padding: 0; }} li {{ display: flex; align-items: center; gap: 10px; padding: 8px 0; }}
+li {{ border-bottom: 1px solid #d1d9e0; }} li span {{ flex: 1; }} li button {{ background: #59636e; }}
+[role=alert] {{ color: #cf222e; min-height: 24px; margin: 8px 0; }}
+</style></head>
 <body>{body}</body></html>"""
 
 LOGIN_BODY = """
