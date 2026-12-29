@@ -4,6 +4,7 @@ It exists only so the test suite has something realistic to drive. State lives i
 memory and is reset through /api/reset before each test.
 """
 
+import os
 import secrets
 import threading
 
@@ -13,7 +14,10 @@ from pydantic import BaseModel, Field
 
 app = FastAPI(title="demo-todo")
 
-USERS = {"demo": "demo-pass"}
+# A new password on every start: nothing secret-looking is stored in the repository.
+DEMO_USER = "demo"
+DEMO_PASSWORD = os.getenv("DEMO_PASSWORD") or secrets.token_urlsafe(12)
+USERS = {DEMO_USER: DEMO_PASSWORD}
 _sessions: dict[str, str] = {}
 _todos: dict[int, dict] = {}
 _next_id = 1

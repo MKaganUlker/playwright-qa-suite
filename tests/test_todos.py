@@ -1,12 +1,13 @@
 import pytest
 from playwright.sync_api import Page, expect
 
+from demo_app.app import DEMO_PASSWORD, DEMO_USER
 from tests.pages import LoginPage, TodoPage
 
 
 @pytest.fixture
 def todos(page: Page) -> TodoPage:
-    LoginPage(page).open().sign_in("demo", "demo-pass")
+    LoginPage(page).open().sign_in(DEMO_USER, DEMO_PASSWORD)
     return TodoPage(page)
 
 
