@@ -1,0 +1,164 @@
+"""Tiny app under test: a login page and a to-do list backed by a JSON API.
+
+It exists only so the test suite has something realistic to drive. State lives in
+memory and is reset through /api/reset before each test.
+"""
+
+import secrets
+
+from fastapi import Cookie, FastAPI, Form, HTTPException, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import BaseModel, Field
+
+app = FastAPI(title="demo-todo")
+
+USERS = {"demo": "demo-pass"}
+_sessions: dict[str, str] = {}
+_todos: dict[int, dict] = {}
+_next_id = 1
+
+PAGE = """<!doctype html>
+<html><head><meta charset="utf-8"><title>{title}</title></head>
+<body>{body}</body></html>"""
+
+LOGIN_BODY = """
+<h1>Sign in</h1>
+<form method="post" action="/login">
+  <label>Username <input name="username" data-testid="username"></label>
+  <label>Password <input name="password" type="password" data-testid="password"></label>
+  <button type="submit" data-testid="login">Sign in</button>
+</form>
+<p role="alert" data-testid="error">{error}</p>
+"""
+
+TODO_BODY = """
+<h1>Hello, {user}</h1>
+<form id="add" data-testid="add-form">
+  <input id="title" data-testid="new-todo" placeholder="What needs doing?" maxlength="80">
+  <button type="submit" data-testid="add">Add</button>
+</form>
+<p role="alert" data-testid="todo-error"></p>
+<ul data-testid="todo-list"></ul>
+<p data-testid="counter"></p>
+<a href="/logout" data-testid="logout">Sign out</a>
+<script>
+async function load() {
+  const r = await fetch('/api/todos');
+  const items = await r.json();
+  const ul = document.querySelector('[data-testid=todo-list]');
+  ul.innerHTML = '';
+  for (const t of items) {
+    const li = document.createElement('li');
+    li.dataset.testid = 'todo-item';
+    li.innerHTML = `<input type="checkbox" data-testid="toggle" ${t.done ? 'checked' : ''}>
+      <span data-testid="todo-title"></span>
+      <button data-testid="delete">Delete</button>`;
+    li.querySelector('span').textContent = t.title;
+    li.querySelector('[data-testid=toggle]').onchange = async (e) => {
+      await fetch(`/api/todos/${t.id}`, {method: 'PATCH', headers: {'content-type': 'application/json'},
+        body: JSON.stringify({done: e.target.checked})});
+      load();
+    };
+    li.querySelector('[data-testid=delete]').onclick = async () => {
+      await fetch(`/api/todos/${t.id}`, {method: 'DELETE'});
+      load();
+    };
+    ul.appendChild(li);
+  }
+  const open = items.filter(t => !t.done).length;
+  document.querySelector('[data-testid=counter]').textContent = `${open} open`;
+}
+document.getElementById('add').onsubmit = async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('title');
+  const err = document.querySelector('[data-testid=todo-error]');
+  const r = await fetch('/api/todos', {method: 'POST', headers: {'content-type': 'application/json'},
+    body: JSON.stringify({title: input.value})});
+  if (!r.ok) { err.textContent = 'Title must be 1-80 characters'; return; }
+  err.textContent = '';
+  input.value = '';
+  load();
+};
+load();
+</script>
+"""
+
+
+class TodoIn(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+
+
+class TodoPatch(BaseModel):
+    done: bool
+
+
+@app.get("/", response_class=HTMLResponse)
+def login_page(error: str = "") -> str:
+    return PAGE.format(title="Sign in", body=LOGIN_BODY.format(error=error))
+
+
+@app.post("/login")
+def login(username: str = Form(""), password: str = Form("")) -> Response:
+    if USERS.get(username) != password:
+        return RedirectResponse("/?error=Invalid+username+or+password", status_code=303)
+    token = secrets.token_hex(16)
+    _sessions[token] = username
+    resp = RedirectResponse("/todos", status_code=303)
+    resp.set_cookie("session", token, httponly=True, samesite="lax")
+    return resp
+
+
+@app.get("/logout")
+def logout(session: str | None = Cookie(None)) -> Response:
+    _sessions.pop(session or "", None)
+    resp = RedirectResponse("/", status_code=303)
+    resp.delete_cookie("session")
+    return resp
+
+
+@app.get("/todos", response_class=HTMLResponse)
+def todo_page(session: str | None = Cookie(None)) -> Response:
+    user = _sessions.get(session or "")
+    if not user:
+        return RedirectResponse("/", status_code=303)
+    return HTMLResponse(PAGE.format(title="Todos", body=TODO_BODY.replace("{user}", user)))
+
+
+@app.get("/api/todos")
+def list_todos() -> list[dict]:
+    return list(_todos.values())
+
+
+@app.post("/api/todos", status_code=201)
+def add_todo(data: TodoIn) -> dict:
+    global _next_id
+    todo = {"id": _next_id, "title": data.title.strip(), "done": False}
+    if not todo["title"]:
+        raise HTTPException(status_code=422, detail="empty title")
+    _todos[_next_id] = todo
+    _next_id += 1
+    return todo
+
+
+@app.patch("/api/todos/{todo_id}")
+def update_todo(todo_id: int, data: TodoPatch) -> dict:
+    if todo_id not in _todos:
+        raise HTTPException(status_code=404, detail="not found")
+    _todos[todo_id]["done"] = data.done
+    return _todos[todo_id]
+
+
+@app.delete("/api/todos/{todo_id}", status_code=204)
+def delete_todo(todo_id: int) -> Response:
+    if _todos.pop(todo_id, None) is None:
+        raise HTTPException(status_code=404, detail="not found")
+    return Response(status_code=204)
+
+
+@app.post("/api/reset", status_code=204)
+def reset() -> Response:
+    global _next_id
+    _todos.clear()
+    _sessions.clear()
+    _next_id = 1
+    return Response(status_code=204)
